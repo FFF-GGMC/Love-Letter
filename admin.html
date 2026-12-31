@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login" class="page active">
+  <form id="loginForm" class="card">
+    <h1>Admin</h1>
+    <input id="email" type="email" placeholder="Email" required>
+    <input id="pass" type="password" placeholder="Password" required>
+    <button class="btn">Log in</button>
+  </form>
+</section>
+<section id="dash" class="page" style="justify-content:flex-start">
+  <h1>Manage memories</h1>
+  <a href="index.html" target="_blank">Preview website</a>
+  <button class="btn" id="logout">Log out</button>
+  <label class="card">Upload photos<input id="files" type="file" accept="image/*" multiple></label>
+  <label class="card">Upload or replace music (MP3)<input id="music" type="file" accept="audio/*"></label>
+  <p id="status" role="status"></p>
+  <div id="list" style="display:grid;gap:16px;width:min(420px,100%)"></div>
+  <div class="card">
+    <input id="url" type="url" placeholder="Paste your deployed website URL">
+    <button class="btn" id="makeQr">Make QR code</button>
+    <div id="qr" style="background:#fff;padding:16px;justify-self:center"></div>
+  </div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

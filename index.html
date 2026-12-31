@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="tl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>For Princess Nicole ♡</title>
+<link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@500;700&family=Playfair+Display&family=Poppins:wght@300;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="petals" aria-hidden="true"></div>
+
+<section id="envelope" class="page active">
+  <button id="env" aria-label="Open the envelope"><span class="flap"></span><span class="seal">♥</span></button>
+  <p class="script">A little something, made just for you.</p>
+</section>
+
+<section id="lock" class="page">
+  <form id="form" class="card">
+    <div class="heart">♡</div>
+    <h1>Before you open my letter...</h1>
+    <p>Enter our special secret code, princess.</p>
+    <input id="code" type="password" inputmode="numeric" aria-label="Secret code" required>
+    <button class="btn">♥ Unlock</button>
+    <p id="err" role="alert"></p>
+  </form>
+</section>
+
+<section id="memories" class="page">
+  <h1>Moments We Keep</h1>
+  <p>Capturing our favorite memories together.</p>
+  <div id="gallery"></div>
+  <button class="btn" data-go="letter">Read My Letter ♡</button>
+</section>
+
+<section id="letter" class="page">
+  <article class="paper">
+<p>Dear Babaa,</p>
+<p>To be honest, hindi ko alam kung paano sisimulan 'to, pero bahala na HAHAHAHA!</p>
+<p>First of all, salamat sa lahat, baba. And congratulations sa atin kasi nalampasan natin ang 2026 na magkasama. Napagtagumpayan at na-overcome natin lahat ng problems na dumating sa atin. Sobrang thankful ako kay Lord kasi hindi Niya tayo pinabayaan at sinamahan Niya tayong malagpasan ang lahat ng pagsubok. And sana, sa susunod na taon, mas marami pa tayong mapagtagumpayan at mas marami pang memories ang mabuo together.</p>
+<p>Alam mo ba, napakasaya ko at sobrang thankful ako kay Lord kasi napunta ako sa'yo. Yung tipong hindi mo talaga aakalain na magsisimula lang tayo noong nag-a-apply pa lang tayo sa college. Wala pa nga sa isip ko noon yung ganitong bagay, na magkaka-girlfriend ako, tapos bigla kang dumating. Like, sabi ko sa sarili ko, parang sa'yo ko na nakita yung mga qualities na hinahanap ko sa magiging future wife ko.</p>
+<p>Una, alam naman natin na shiniship tayo noon, pero deadma talaga ako HAHAHAHA. Pero noong dumating yung araw na naghahanap tayo ng college, hindi ko talaga inakalang magsasabay yung dates ng exams natin. Una, sabi ko pa noon, baka coincidence lang lahat ng 'to. Pero minsan, napapaisip ako na baka way na 'to ni Lord para magkakilala tayo. Kaya ayun, nag-pray ako kay Lord na kung ikaw na talaga yung para sa akin, Siya na ang bahalang gumalaw sa buhay ko.</p>
+<p>Tapos, noong mas nakakasama na kita, ino-observe lang talaga kita. Pero hindi ko akalaing yung simpleng pag-o-observe na 'yon ay mauuwi pala sa pagiging tayo HAHAHAHA! Siyempre, inalam ko muna lahat ng green flags mo, at mas lalo na yung mga red flags mo. And fun fact, ang dami kong naririnig na red flags tungkol sa'yo, pero deadma lang ako kasi gusto kong ako mismo ang makadiskubre kung ano talaga yung mga 'yon.</p>
+<p>Mas lalo pa kitang nakilala noong natanggap na tayo sa EARIST at lagi na tayong sabay umuwi at pumasok. And because of those simple moments, unti-unti akong nahulog sa'yo hanggang sa dumating sa point na napamahal na talaga ako sa'yo. Yung feeling na ngayon ko lang talaga naramdaman.</p>
+<p>Kaya para sa akin, hindi lang puro masasakit na alaala ang maaalala ko sa 2026. Dahil sa'yo, naging isa ang 2026 sa pinakamagandang memories na dadalhin ko habang buhay. And sana ngayong 2027, samahan mo pa rin ako, at sasamahan din kita sa hirap at ginhawa, sa saya at lungkot, at kahit saan pa tayo dalhin ng buhay.</p>
+<p>Ba, mahal na mahal po kita. Lagi mong tatandaan 'yan. And tandaan mo rin na hindi kita minahal dahil lang sa kung anong meron ka. Minahal kita dahil sa'yo ko nakita yung pagmamahal na matagal ko nang hinahanap. Like yung pagiging simple mo, yung pagiging maalaga mo, at higit sa lahat, yung pagiging ikaw.</p>
+<p>Baaa, Princess Nicole Femante, I love you so much!</p>
+<p>Sabay nating pasukin ang bagong librong ito, at sabay rin nating lagyan ng laman ang bawat pahina nito ng masasaya, makabuluhan, at hindi malilimutang memories. Gusto kong sabay natin itong tapusin, page by page, hanggang sa dumating ang panibagong taon ng ating buhay. And even when new chapters come, I hope we're still writing our story together.</p>
+<p>Happy New Year, baba! Here's to more years, more memories, more laughter, and more love with you.</p>
+<p>Nagmamahal,<br>Your Wifey</p>
+  </article>
+  <button class="btn" data-go="memories">Back to memories</button>
+  <button class="btn" data-go="end">Turn the page ♡</button>
+</section>
+
+<section id="end" class="page">
+  <div class="heart big">♥</div>
+  <h1>To More Chapters With You ♡</h1>
+  <p>Thank you for being one of the most beautiful parts of my story. Here's to every memory we've made and every chapter we have yet to write.</p>
+  <button class="btn" data-go="memories">Read Our Story Again</button>
+</section>
+
+<div id="player" hidden>
+  <span>♫ Palagi, TJ Monterde</span>
+  <button id="play">Play</button><button id="mute">Mute</button>
+</div>
+<audio id="song" loop preload="auto"></audio>
+<dialog id="box"><img alt=""><p></p><button class="btn">Close</button></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
