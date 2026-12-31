@@ -6,6 +6,28 @@ song.onerror = () => { if (!song.src.endsWith("palagi.mp3")) song.src = "palagi.
 function show(id) {
   document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === id));
   scrollTo(0, 0);
+  if (id === "end") fireworks();
+}
+
+// fireworks para sa Bagong Taon
+function fireworks() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const colors = ["#e8c27a", "#f7d9de", "#d9728f", "#fff8f1"];
+  for (let burst = 0; burst < 6; burst++) setTimeout(() => {
+    if (!$("#end").classList.contains("active")) return;
+    const x = 15 + Math.random() * 70, y = 12 + Math.random() * 45;
+    for (let i = 0; i < 28; i++) {
+      const s = document.createElement("span");
+      s.className = "spark";
+      s.style.cssText = `left:${x}vw;top:${y}vh;color:${colors[burst % colors.length]}`;
+      document.body.append(s);
+      const angle = i / 28 * Math.PI * 2, r = 60 + Math.random() * 80;
+      s.animate([
+        { transform: "translate(0,0)", opacity: 1 },
+        { transform: `translate(${Math.cos(angle) * r}px,${Math.sin(angle) * r + 50}px)`, opacity: 0 }
+      ], { duration: 1400, easing: "cubic-bezier(.1,.7,.4,1)" }).onfinish = () => s.remove();
+    }
+  }, burst * 550);
 }
 
 $("#env").onclick = e => {
