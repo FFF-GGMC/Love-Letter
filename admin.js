@@ -2,38 +2,46 @@ const $ = selector => document.querySelector(selector);
 
 const bucket = () => db.storage.from("memories");
 
+let photos = [];
+let busy = false;
+
 const say = message => {
     $("#status").textContent = message;
 };
 
-let photos = [];
-
-// ERROR HANDLER
-function check(result) {
-    if (result.error) {
-        throw result.error;
+// CHECK SUPABASE
+function ensureReady() {
+    if (!SUPABASE_KEY) {
+        throw new Error("Supabase key is missing.");
     }
+}
 
-    return result.data;
+// DISABLE CONTROLS WHILE UPLOADING
+function setBusy(value) {
+    busy = value;
+
+    ["#files", "#music", "#logout"].forEach(selector => {
+        $(selector).disabled = value;
+    });
 }
 
 // ADMIN SESSION
 async function enter() {
     try {
+        ensureReady();
+
         const { data, error } = await db.auth.getSession();
 
         if (error) throw error;
 
-        if (!data.session) {
-            $("#login").classList.add("active");
-            $("#dash").classList.remove("active");
-            return;
+        const loggedIn = Boolean(data.session);
+
+        $("#login").classList.toggle("active", !loggedIn);
+        $("#dash").classList.toggle("active", loggedIn);
+
+        if (loggedIn) {
+            await load();
         }
-
-        $("#login").classList.remove("active");
-        $("#dash").classList.add("active");
-
-        await load();
 
     } catch (error) {
         console.error(error);
@@ -45,88 +53,133 @@ async function enter() {
 $("#loginForm").onsubmit = async event => {
     event.preventDefault();
 
-    const email = $("#email").value.trim();
-    const password = $("#pass").value;
-
-    say("Logging in...");
-
     try {
+        say("Logging in...");
+
         const { error } = await db.auth.signInWithPassword({
-            email,
-            password
+            email: $("#email").value.trim(),
+            password: $("#pass").value
         });
 
         if (error) throw error;
+
+        $("#pass").value = "";
 
         await enter();
 
     } catch (error) {
         console.error(error);
-
-        alert("Login failed: " + error.message);
+        say("Login failed: " + error.message);
     }
 };
 
 // LOGOUT
 $("#logout").onclick = async () => {
-    try {
-        const { error } = await db.auth.signOut();
+    const { error } = await db.auth.signOut();
 
-        if (error) throw error;
-
+    if (error) {
+        say("Logout failed: " + error.message);
+    } else {
         location.reload();
-
-    } catch (error) {
-        alert(error.message);
     }
 };
 
-// COMPRESS AND UPLOAD PHOTO
-async function upload(file) {
+// COMPRESS PHOTO
+async function compressPhoto(file) {
+
     if (!file.type.startsWith("image/")) {
-        throw new Error("Please select an image file.");
+        throw new Error(
+            `${file.name}: hindi image file.`
+        );
     }
 
-    const img = await createImageBitmap(file);
-
-    const scale = Math.min(
-        1,
-        1600 / Math.max(img.width, img.height)
-    );
-
-    const canvas = document.createElement("canvas");
-
-    canvas.width = Math.round(img.width * scale);
-    canvas.height = Math.round(img.height * scale);
-
-    const context = canvas.getContext("2d");
-
-    context.drawImage(
-        img,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
-
-    img.close();
-
-    const blob = await new Promise(resolve => {
-        canvas.toBlob(resolve, "image/jpeg", 0.85);
-    });
-
-    if (!blob) {
-        throw new Error("Photo compression failed.");
+    if (file.size > 40 * 1024 * 1024) {
+        throw new Error(
+            `${file.name}: maximum file size is 40 MB.`
+        );
     }
 
-    const path = `photos/${crypto.randomUUID()}.jpg`;
+    let bitmap;
+
+    try {
+        bitmap = await createImageBitmap(file, {
+            imageOrientation: "from-image"
+        });
+
+    } catch {
+        throw new Error(
+            `${file.name}: hindi mabasa ang image. Try JPG or PNG.`
+        );
+    }
+
+    try {
+        const scale = Math.min(
+            1,
+            1800 / Math.max(bitmap.width, bitmap.height)
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.max(
+            1,
+            Math.round(bitmap.width * scale)
+        );
+
+        canvas.height = Math.max(
+            1,
+            Math.round(bitmap.height * scale)
+        );
+
+        const ctx = canvas.getContext("2d");
+
+        if (!ctx) {
+            throw new Error(
+                "Hindi ma-process ang photo sa browser."
+            );
+        }
+
+        ctx.drawImage(
+            bitmap,
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        const blob = await new Promise(resolve => {
+            canvas.toBlob(
+                resolve,
+                "image/jpeg",
+                0.86
+            );
+        });
+
+        if (!blob) {
+            throw new Error("Photo compression failed.");
+        }
+
+        return blob;
+
+    } finally {
+        bitmap.close();
+    }
+}
+
+// UPLOAD PHOTO TO SUPABASE
+async function upload(file) {
+
+    const blob = await compressPhoto(file);
+
+    const path =
+        `photos/${crypto.randomUUID()}.jpg`;
 
     const { error } = await bucket().upload(
         path,
         blob,
         {
             contentType: "image/jpeg",
-            upsert: false
+            upsert: false,
+            cacheControl: "3600"
         }
     );
 
@@ -137,25 +190,36 @@ async function upload(file) {
 
 // MULTIPLE PHOTO UPLOAD
 $("#files").onchange = async event => {
-    const files = [...event.target.files];
 
-    if (!files.length) return;
+    const files = Array.from(
+        event.target.files || []
+    );
+
+    if (!files.length || busy) return;
+
+    setBusy(true);
 
     try {
+
         const { data, error } = await db
             .from("photos")
             .select("position")
-            .order("position", { ascending: false })
+            .order("position", {
+                ascending: false
+            })
             .limit(1);
 
         if (error) throw error;
 
-        let position = data.length
-            ? Number(data[0].position) || 0
-            : 0;
+        let position = data?.length
+            ? Number(data[0].position)
+            : -1;
 
         for (let i = 0; i < files.length; i++) {
-            say(`Uploading ${i + 1} of ${files.length}...`);
+
+            say(
+                `Ina-upload ang photo ${i + 1}/${files.length}: ${files[i].name}`
+            );
 
             const path = await upload(files[i]);
 
@@ -163,42 +227,58 @@ $("#files").onchange = async event => {
                 .from("photos")
                 .insert({
                     path,
-                    position: ++position
+                    position: ++position,
+                    caption: "",
+                    hashtag: "",
+                    taken_on: null
                 });
 
-            if (insertError) {
-                await bucket().remove([path]);
-                throw insertError;
-            }
+            if (insertError) throw insertError;
         }
 
-        say("All photos uploaded successfully!");
+        say(
+            `Tapos! ${files.length} photo(s) uploaded.`
+        );
 
         await load();
 
     } catch (error) {
+
         console.error(error);
 
-        say("Photo upload failed: " + error.message);
+        say(
+            "May upload na hindi natapos: " +
+            error.message +
+            " Check Supabase Storage/Table permissions. Successfully saved photos remain in the gallery."
+        );
 
     } finally {
+
+        setBusy(false);
         event.target.value = "";
     }
 };
 
 // MUSIC UPLOAD
 $("#music").onchange = async event => {
-    const file = event.target.files[0];
+
+    const file = event.target.files?.[0];
 
     if (!file) return;
 
     if (!file.type.startsWith("audio/")) {
-        say("Please select an audio file.");
+
+        say("Pumili ng valid audio file.");
+
         event.target.value = "";
+
         return;
     }
 
+    setBusy(true);
+
     try {
+
         say("Uploading music...");
 
         const { error } = await bucket().upload(
@@ -213,245 +293,329 @@ $("#music").onchange = async event => {
 
         if (error) throw error;
 
-        say("Music successfully uploaded!");
+        say(
+            "Music uploaded. Refresh the website to load the new file."
+        );
 
     } catch (error) {
+
         console.error(error);
 
-        say("Music upload failed: " + error.message);
+        say(
+            "Music upload failed: " + error.message
+        );
 
     } finally {
+
+        setBusy(false);
         event.target.value = "";
     }
 };
 
 // MOVE PHOTO
 async function move(index, step) {
+
     const current = photos[index];
     const next = photos[index + step];
 
     if (!next) return;
 
     try {
-        const currentPosition = current.position;
-        const nextPosition = next.position;
 
-        const { error: firstError } = await db
+        const a = current.position;
+        const b = next.position;
+
+        const { error: e1 } = await db
             .from("photos")
-            .update({ position: nextPosition })
+            .update({ position: b })
             .eq("id", current.id);
 
-        if (firstError) throw firstError;
+        if (e1) throw e1;
 
-        const { error: secondError } = await db
+        const { error: e2 } = await db
             .from("photos")
-            .update({ position: currentPosition })
+            .update({ position: a })
             .eq("id", next.id);
 
-        if (secondError) throw secondError;
+        if (e2) throw e2;
 
         await load();
 
     } catch (error) {
+
         say("Move failed: " + error.message);
+
+        await load();
     }
 }
 
 // LOAD PHOTOS
 async function load() {
+
     try {
+
         say("Loading memories...");
 
         const { data, error } = await db
             .from("photos")
             .select("*")
-            .order("position");
+            .order("position", {
+                ascending: true
+            });
 
         if (error) throw error;
 
         photos = data || [];
 
-        $("#list").textContent = "";
+        $("#list").replaceChildren();
 
         photos.forEach((photo, index) => {
+
             const card = document.createElement("div");
 
             card.className = "card";
 
-            const img = document.createElement("img");
+            const img = new Image();
 
             img.style.width = "100%";
             img.src = fileUrl(photo.path);
             img.alt = photo.caption || "Memory";
 
             const caption = document.createElement("input");
-            caption.name = "caption";
+
             caption.placeholder = "Caption";
             caption.value = photo.caption || "";
 
             const hashtag = document.createElement("input");
-            hashtag.name = "hashtag";
+
             hashtag.placeholder = "#ForeverUs";
             hashtag.value = photo.hashtag || "";
 
             const date = document.createElement("input");
-            date.name = "taken_on";
+
             date.type = "date";
             date.value = photo.taken_on || "";
 
-            const swapLabel = document.createElement("label");
-            swapLabel.textContent = "Replace photo ";
+            const replaceLabel = document.createElement("label");
 
-            const swap = document.createElement("input");
-            swap.type = "file";
-            swap.name = "swap";
-            swap.accept = "image/*";
+            replaceLabel.textContent = "Replace photo ";
 
-            swapLabel.append(swap);
+            const replace = document.createElement("input");
 
-            const save = document.createElement("button");
-            save.className = "btn";
-            save.textContent = "Save details";
+            replace.type = "file";
+            replace.accept = "image/*";
 
-            const up = document.createElement("button");
-            up.className = "btn";
-            up.textContent = "Move up";
+            replaceLabel.append(replace);
 
-            const down = document.createElement("button");
-            down.className = "btn";
-            down.textContent = "Move down";
+            const makeButton = (label, handler) => {
 
-            const del = document.createElement("button");
-            del.className = "btn";
-            del.textContent = "Delete";
+                const button = document.createElement("button");
 
-            card.append(
-                img,
-                caption,
-                hashtag,
-                date,
-                swapLabel,
-                save,
-                up,
-                down,
-                del
+                button.className = "btn";
+                button.type = "button";
+                button.textContent = label;
+                button.onclick = handler;
+
+                return button;
+            };
+
+            // SAVE PHOTO DETAILS
+            const save = makeButton(
+                "Save details",
+                async () => {
+
+                    try {
+
+                        const { error } = await db
+                            .from("photos")
+                            .update({
+                                caption: caption.value.trim(),
+                                hashtag: hashtag.value.trim(),
+                                taken_on: date.value || null
+                            })
+                            .eq("id", photo.id);
+
+                        if (error) throw error;
+
+                        say("Photo details saved.");
+
+                        await load();
+
+                    } catch (error) {
+
+                        say(
+                            "Save failed: " + error.message
+                        );
+                    }
+                }
             );
 
-            // SAVE DETAILS
-            save.onclick = async () => {
-                try {
-                    const { error } = await db
-                        .from("photos")
-                        .update({
-                            caption: caption.value,
-                            hashtag: hashtag.value,
-                            taken_on: date.value || null
-                        })
-                        .eq("id", photo.id);
-
-                    if (error) throw error;
-
-                    say("Photo details saved!");
-
-                    await load();
-
-                } catch (error) {
-                    say("Save failed: " + error.message);
-                }
-            };
-
             // MOVE UP
-            up.onclick = () => move(index, -1);
+            const up = makeButton(
+                "Move up",
+                () => move(index, -1)
+            );
 
             // MOVE DOWN
-            down.onclick = () => move(index, 1);
+            const down = makeButton(
+                "Move down",
+                () => move(index, 1)
+            );
 
             // DELETE PHOTO
-            del.onclick = async () => {
-                if (!confirm("Delete this photo?")) return;
+            const del = makeButton(
+                "Delete",
+                async () => {
 
-                try {
-                    const { error } = await db
-                        .from("photos")
-                        .delete()
-                        .eq("id", photo.id);
+                    if (!confirm(
+                        "Delete this photo permanently?"
+                    )) return;
 
-                    if (error) throw error;
+                    try {
 
-                    const { error: storageError } = await bucket()
-                        .remove([photo.path]);
+                        const { error } = await db
+                            .from("photos")
+                            .delete()
+                            .eq("id", photo.id);
 
-                    if (storageError) throw storageError;
+                        if (error) throw error;
 
-                    say("Photo deleted!");
+                        const { error: storageError } =
+                            await bucket().remove([
+                                photo.path
+                            ]);
 
-                    await load();
+                        if (storageError) {
 
-                } catch (error) {
-                    say("Delete failed: " + error.message);
+                            say(
+                                "Photo record deleted, but storage cleanup failed: " +
+                                storageError.message
+                            );
+
+                        } else {
+
+                            say("Photo deleted.");
+                        }
+
+                        await load();
+
+                    } catch (error) {
+
+                        say(
+                            "Delete failed: " + error.message
+                        );
+                    }
                 }
-            };
+            );
 
             // REPLACE PHOTO
-            swap.onchange = async event => {
-                const file = event.target.files[0];
+            replace.onchange = async event => {
+
+                const file = event.target.files?.[0];
 
                 if (!file) return;
 
-                let newPath = null;
+                let newPath;
 
                 try {
+
                     say("Replacing photo...");
 
                     newPath = await upload(file);
 
                     const { error } = await db
                         .from("photos")
-                        .update({ path: newPath })
+                        .update({
+                            path: newPath
+                        })
                         .eq("id", photo.id);
 
                     if (error) throw error;
 
-                    await bucket().remove([photo.path]);
+                    const { error: cleanupError } =
+                        await bucket().remove([
+                            photo.path
+                        ]);
 
-                    say("Photo replaced!");
+                    say(
+                        cleanupError
+                            ? "Photo replaced. Old file cleanup needs attention: " + cleanupError.message
+                            : "Photo replaced successfully."
+                    );
 
                     await load();
 
                 } catch (error) {
+
                     if (newPath) {
-                        await bucket().remove([newPath]);
+
+                        const { error: cleanupError } =
+                            await bucket().remove([
+                                newPath
+                            ]);
+
+                        if (cleanupError) {
+                            console.warn(
+                                "Could not clean up failed replacement:",
+                                cleanupError
+                            );
+                        }
                     }
 
-                    say("Replace failed: " + error.message);
+                    say(
+                        "Replace failed: " + error.message
+                    );
 
                 } finally {
+
                     event.target.value = "";
                 }
             };
 
+            card.append(
+                img,
+                caption,
+                hashtag,
+                date,
+                replaceLabel,
+                save,
+                up,
+                down,
+                del
+            );
+
             $("#list").append(card);
         });
 
-        say(`${photos.length} memories loaded.`);
+        say(
+            `${photos.length} memories loaded.`
+        );
 
     } catch (error) {
+
         console.error(error);
 
-        say("Unable to load photos: " + error.message);
+        say(
+            "Unable to load photos: " + error.message
+        );
     }
 }
 
 // GENERATE QR CODE
 $("#makeQr").onclick = () => {
+
     const url = $("#url").value.trim();
 
-    if (!url) {
-        say("Please enter your website URL.");
+    if (!url || !/^https:\/\/.+/i.test(url)) {
+
+        say(
+            "Ilagay ang complete HTTPS website URL."
+        );
+
         return;
     }
 
-    $("#qr").textContent = "";
+    $("#qr").replaceChildren();
 
     new QRCode($("#qr"), {
         text: url,
@@ -459,7 +623,7 @@ $("#makeQr").onclick = () => {
         height: 220
     });
 
-    say("QR code generated!");
+    say("QR code generated.");
 };
 
 // INITIALIZE
